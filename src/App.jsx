@@ -1,1336 +1,1746 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useRef, useState } from "react";
 import {
-  GraduationCap, Users, Home, CheckCircle2, ShieldCheck, Send,
-  Search, MapPin, Bus, Sparkles, Lock, Building2, Plus, X,
-  MessageSquare, Calendar, Award, ArrowRight, LogOut, Database,
-  SlidersHorizontal, Check, ExternalLink
-} from 'lucide-react';
-import { supabase, isSupabaseConfigured } from './supabase';
+  Home,
+  Users,
+  House,
+  Compass,
+  Check,
+  CheckCircle2,
+  MessageCircle,
+  Search,
+  MapPin,
+  CalendarDays,
+  Heart,
+  Bookmark,
+  X,
+  Plus,
+  Leaf,
+  LogOut,
+  Menu,
+  SlidersHorizontal,
+  Coffee,
+  Mountain,
+  Globe2,
+  Code2,
+  Send,
+  ExternalLink,
+  ChevronRight,
+  CircleHelp,
+  ShieldCheck,
+  LoaderCircle,
+  BookOpen,
+  Bus,
+  Sparkles,
+} from "lucide-react";
+import usePortal from "./usePortal";
+import { steps, readSaved } from "./data";
+import { supabase, isSupabaseConfigured } from "./supabase";
 
-const DEMO_USERS = {
-  student: {
-    email: 'araf.rahman@student.adelaide.edu.au',
-    full_name: 'Araf Rahman',
-    role: 'incoming_student',
-    degree_code: 'BIT',
-    intake: 'Semester 1, 2027',
-    home_city: 'Dhaka',
-    home_country: 'Bangladesh',
-    target_suburb: 'Tranmere',
-    arrival_date: 'Feb 12, 2027',
-    bio: 'Incoming BIT (Data Analytics). Looking for housemates near Magill Rd bus routes and tennis hitting partners.',
-    avatar_initials: 'AR',
-    managed_club_slug: null,
-  },
-  club_exec: {
-    email: 'kevin.chen@student.adelaide.edu.au',
-    full_name: 'Kevin Chen',
-    role: 'club_exec',
-    degree_code: 'MDS',
-    intake: 'Senior Mentor',
-    home_city: 'Shanghai',
-    home_country: 'China',
-    target_suburb: 'Adelaide CBD',
-    arrival_date: 'Onshore',
-    bio: 'President at AIML Club & final-year Data Science mentor. Ask me anything about Python/R units or hackathons.',
-    avatar_initials: 'KC',
-    managed_club_slug: 'aiml-club',
-  },
-};
-
-const ARRIVAL_STEPS = [
-  { id: 'coe', title: 'Accept Offer & Download CoE', desc: 'Confirm your Confirmation of Enrolment in the Adelaide University portal.', tag: 'Required' },
-  { id: 'pickup', title: 'Book Free Adelaide Airport Welcome Pickup', desc: 'Register your flight arrival at ADL for complimentary transfer to your accommodation.', tag: 'Free Uni Service' },
-  { id: 'metro', title: 'Activate Student Adelaide MetroCARD', desc: 'Get 50% concession fares on all Adelaide buses, trains, and trams.', tag: 'Transport' },
-  { id: 'bank', title: 'Set Up Australian Bank Account & TFN', desc: 'Open a student zero-fee account and apply for your Tax File Number once onshore.', tag: 'Essentials' },
-  { id: 'oshc', title: 'Download OSHC Digital Membership Card', desc: 'Keep your Overseas Student Health Cover active before boarding your flight.', tag: 'Health' },
+const tabs = [
+  { id: "home", name: "My home", icon: Home },
+  { id: "housing", name: "Find a home", icon: House },
+  { id: "people", name: "Your people", icon: Users },
+  { id: "clubs", name: "Clubs & events", icon: Compass },
+  { id: "arrival", name: "Getting settled", icon: CheckCircle2 },
+  { id: "help", name: "Help & guidance", icon: CircleHelp },
 ];
-
-export default function App() {
-  const [currentUser, setCurrentUser] = useState(() => {
-    const saved = localStorage.getItem('au_portal_user');
-    return saved ? JSON.parse(saved) : null;
-  });
-
-  // Auth screen state
-  const [loginEmail, setLoginEmail] = useState('');
-  const [authStatus, setAuthStatus] = useState({ type: '', msg: '' });
-  const [authLoading, setAuthLoading] = useState(false);
-
-  // Navigation & UI state
-  const [activeTab, setActiveTab] = useState('cohort');
-  const [selectedDegree, setSelectedDegree] = useState('BIT');
-  const [housingSubTab, setHousingSubTab] = useState('rentals');
-  const [countryFilter, setCountryFilter] = useState('All');
-  const [suburbFilter, setSuburbFilter] = useState('All');
-  const [maxRent, setMaxRent] = useState(400);
-
-  // Data state from Supabase
-  const [degrees, setDegrees] = useState([]);
-  const [profiles, setProfiles] = useState([]);
-  const [posts, setPosts] = useState([]);
-  const [clubs, setClubs] = useState([]);
-  const [joinedClubs, setJoinedClubs] = useState([]);
-  const [housing, setHousing] = useState([]);
-  const [roommates, setRoommates] = useState([]);
-  const [messages, setMessages] = useState([]);
-
-  // Interactive modals / drawers
-  const [dmTarget, setDmTarget] = useState(null);
-  const [dmInput, setDmInput] = useState('');
-  const [newPostTitle, setNewPostTitle] = useState('');
-  const [newPostBody, setNewPostBody] = useState('');
-  const [showNewPost, setShowNewPost] = useState(false);
-  const [replyDrafts, setReplyDrafts] = useState({});
-  const [clubEventTitle, setClubEventTitle] = useState('');
-  const [clubEventDate, setClubEventDate] = useState('');
-  const [completedSteps, setCompletedSteps] = useState(() => {
-    const saved = localStorage.getItem('au_arrival_steps');
-    return saved ? JSON.parse(saved) : ['coe'];
-  });
-  const [groupRequests, setGroupRequests] = useState([]);
-
-  // Persist user & arrival steps
+function Avatar({ name = "", index = 0, small = false }) {
+  return (
+    <span className={`avatar avatar-${index % 4} ${small ? "small" : ""}`}>
+      {name
+        .split(" ")
+        .map((n) => n[0])
+        .slice(0, 2)
+        .join("")}
+    </span>
+  );
+}
+function Empty({ title, children }) {
+  return (
+    <div className="empty">
+      <Leaf size={30} />
+      <h3>{title}</h3>
+      <p>{children}</p>
+    </div>
+  );
+}
+function Heading({ eyebrow, title, children, action }) {
+  return (
+    <div className="page-heading">
+      <div>
+        <span className="eyebrow">{eyebrow}</span>
+        <h1>{title}</h1>
+        {children && <p>{children}</p>}
+      </div>
+      {action}
+    </div>
+  );
+}
+function Modal({ title, children, close, wide = false }) {
+  const ref = useRef(null);
   useEffect(() => {
-    if (currentUser) {
-      localStorage.setItem('au_portal_user', JSON.stringify(currentUser));
-      if (currentUser.degree_code) setSelectedDegree(currentUser.degree_code);
-    } else {
-      localStorage.removeItem('au_portal_user');
-    }
-  }, [currentUser]);
-
-  useEffect(() => {
-    localStorage.setItem('au_arrival_steps', JSON.stringify(completedSteps));
-  }, [completedSteps]);
-
-  // Fetch all university tenant data from Supabase
-  const loadPortalData = async (userEmail) => {
-    if (!isSupabaseConfigured) return;
-    const [degRes, profRes, postRes, clubRes, houseRes, roomRes] = await Promise.all([
-      supabase.from('degree_rooms').select('*').order('student_count', { ascending: false }),
-      supabase.from('profiles').select('*').order('created_at', { ascending: true }),
-      supabase.from('degree_posts').select('*').order('created_at', { ascending: false }),
-      supabase.from('clubs').select('*').order('member_count', { ascending: false }),
-      supabase.from('housing_listings').select('*').order('weekly_rent', { ascending: true }),
-      supabase.from('roommate_profiles').select('*'),
-    ]);
-
-    if (degRes.data) setDegrees(degRes.data);
-    if (profRes.data) setProfiles(profRes.data);
-    if (postRes.data) setPosts(postRes.data);
-    if (clubRes.data) setClubs(clubRes.data);
-    if (houseRes.data) setHousing(houseRes.data);
-    if (roomRes.data) setRoommates(roomRes.data);
-
-    if (userEmail) {
-      const { data: memData } = await supabase
-        .from('club_members')
-        .select('club_slug')
-        .eq('student_email', userEmail);
-      if (memData) setJoinedClubs(memData.map((m) => m.club_slug));
-
-      const { data: msgData } = await supabase
-        .from('direct_messages')
-        .select('*')
-        .or(`sender_email.eq.${userEmail},recipient_email.eq.${userEmail}`)
-        .order('created_at', { ascending: true });
-      if (msgData) setMessages(msgData);
-    }
-  };
-
-  useEffect(() => {
-    if (currentUser) {
-      loadPortalData(currentUser.email);
-    }
-  }, [currentUser]);
-
-  // Check Supabase Magic Link callback session
-  useEffect(() => {
-    if (!isSupabaseConfigured) return;
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-      if (session?.user?.email) {
-        await resolveProfileByEmail(session.user.email);
+    const previous = document.activeElement;
+    const old = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const panel = ref.current;
+    panel?.focus();
+    const handler = (e) => {
+      if (e.key === "Escape") close();
+      if (e.key !== "Tab") return;
+      const items = panel.querySelectorAll(
+        'button:not(:disabled), input, textarea, select, a[href], [tabindex="0"]',
+      );
+      const first = items[0],
+        last = items[items.length - 1];
+      if (
+        e.shiftKey &&
+        (document.activeElement === first || document.activeElement === panel)
+      ) {
+        e.preventDefault();
+        last?.focus();
+      } else if (
+        !e.shiftKey &&
+        (document.activeElement === last || document.activeElement === panel)
+      ) {
+        e.preventDefault();
+        first?.focus();
       }
-    });
+    };
+    panel?.addEventListener("keydown", handler);
+    return () => {
+      document.body.style.overflow = old;
+      panel?.removeEventListener("keydown", handler);
+      previous?.focus();
+    };
   }, []);
-
-  const resolveProfileByEmail = async (email) => {
-    const cleanEmail = email.trim().toLowerCase();
-    if (isSupabaseConfigured) {
-      const { data: existing } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('email', cleanEmail)
-        .maybeSingle();
-
-      if (existing) {
-        setCurrentUser(existing);
-        return;
-      }
-
-      const isClubAccount = cleanEmail.includes('@club.');
-      const namePart = cleanEmail.split('@')[0].replace('.', ' ');
-      const formattedName = namePart.replace(/\b\w/g, (l) => l.toUpperCase());
-      const newProfile = {
-        email: cleanEmail,
-        full_name: formattedName,
-        role: isClubAccount ? 'club_exec' : 'incoming_student',
-        degree_code: 'BIT',
-        intake: 'Semester 1, 2027',
-        home_city: 'Adelaide',
-        home_country: 'Australia',
-        target_suburb: 'Adelaide CBD',
-        arrival_date: 'Feb 2027',
-        bio: 'Verified Adelaide University portal member.',
-        avatar_initials: formattedName.slice(0, 2).toUpperCase(),
-        managed_club_slug: isClubAccount ? 'aiml-club' : null,
-      };
-      await supabase.from('profiles').insert(newProfile);
-      setCurrentUser(newProfile);
-    }
-  };
-
-  // Invite-only University Email Magic Link Login
-  const handleMagicLinkLogin = async (e) => {
+  return (
+    <div
+      className="modal-backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) close();
+      }}
+    >
+      <section
+        ref={ref}
+        tabIndex={-1}
+        className={`modal ${wide ? "wide" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+      >
+        <header>
+          <h2>{title}</h2>
+          <button
+            className="icon-button"
+            aria-label="Close dialog"
+            onClick={close}
+          >
+            <X />
+          </button>
+        </header>
+        {children}
+      </section>
+    </div>
+  );
+}
+function Landing({ portal }) {
+  const [email, setEmail] = useState(""),
+    [status, setStatus] = useState(""),
+    [sending, setSending] = useState(false);
+  async function login(e) {
     e.preventDefault();
-    const email = loginEmail.trim().toLowerCase();
-    if (!email.endsWith('@student.adelaide.edu.au') && !email.endsWith('@adelaide.edu.au') && !email.endsWith('@club.adelaide.edu.au')) {
-      setAuthStatus({
-        type: 'error',
-        msg: 'Access restricted to official @student.adelaide.edu.au or @adelaide.edu.au emails.',
-      });
+    if (!supabase) {
+      setStatus(
+        "Live sign-in is not configured in this preview. Explore the student demo below.",
+      );
       return;
     }
-
-    setAuthLoading(true);
-    setAuthStatus({ type: '', msg: '' });
-
-    if (isSupabaseConfigured) {
+    setSending(true);
+    try {
       const { error } = await supabase.auth.signInWithOtp({
-        email,
-        options: { emailRedirectTo: window.location.origin },
+        email: email.trim().toLowerCase(),
+        options: {
+          emailRedirectTo: window.location.origin,
+          shouldCreateUser: false,
+        },
       });
-      setAuthLoading(false);
-      if (error) {
-        setAuthStatus({ type: 'error', msg: error.message });
-      } else {
-        setAuthStatus({
-          type: 'success',
-          msg: `Official magic sign-in link sent to ${email}. Check your university inbox to enter.`,
-        });
-      }
-    } else {
-      setAuthLoading(false);
-      setAuthStatus({ type: 'error', msg: 'Connect Supabase environment variables to send live emails, or use 1-Click Pitch Login below.' });
+      setStatus(
+        error ? error.message : "Check your inbox for your sign-in link.",
+      );
+    } catch {
+      setStatus("Could not send your sign-in link. Please try again.");
+    } finally {
+      setSending(false);
     }
-  };
-
-  // Create Degree Room Post
-  const handleCreatePost = async (e) => {
-    e.preventDefault();
-    if (!newPostTitle.trim() || !newPostBody.trim()) return;
-    const payload = {
-      degree_code: selectedDegree,
-      author_name: currentUser.full_name,
-      author_badge: currentUser.role === 'club_exec' ? 'Club Executive' : currentUser.intake,
-      author_country: currentUser.home_country,
-      title: newPostTitle.trim(),
-      body: newPostBody.trim(),
-      replies: [],
-    };
-    if (isSupabaseConfigured) {
-      const { data } = await supabase.from('degree_posts').insert(payload).select().single();
-      if (data) setPosts([data, ...posts]);
-    }
-    setNewPostTitle('');
-    setNewPostBody('');
-    setShowNewPost(false);
-  };
-
-  // Add Reply to Degree Post
-  const handleAddReply = async (post) => {
-    const text = (replyDrafts[post.id] || '').trim();
-    if (!text) return;
-    const updatedReplies = [
-      ...(post.replies || []),
-      {
-        author: currentUser.full_name,
-        badge: currentUser.role === 'club_exec' ? 'Club Exec' : currentUser.intake,
-        text,
-      },
-    ];
-    setPosts(posts.map((p) => (p.id === post.id ? { ...p, replies: updatedReplies } : p)));
-    setReplyDrafts({ ...replyDrafts, [post.id]: '' });
-    if (isSupabaseConfigured) {
-      await supabase.from('degree_posts').update({ replies: updatedReplies }).eq('id', post.id);
-    }
-  };
-
-  // Join / Leave Club
-  const handleToggleClub = async (club) => {
-    const isJoined = joinedClubs.includes(club.slug);
-    if (isJoined) {
-      setJoinedClubs(joinedClubs.filter((s) => s !== club.slug));
-      setClubs(clubs.map((c) => (c.slug === club.slug ? { ...c, member_count: c.member_count - 1 } : c)));
-      if (isSupabaseConfigured) {
-        await supabase.from('club_members').delete().match({ club_slug: club.slug, student_email: currentUser.email });
-        await supabase.from('clubs').update({ member_count: club.member_count - 1 }).eq('slug', club.slug);
-      }
-    } else {
-      setJoinedClubs([...joinedClubs, club.slug]);
-      setClubs(clubs.map((c) => (c.slug === club.slug ? { ...c, member_count: c.member_count + 1 } : c)));
-      if (isSupabaseConfigured) {
-        await supabase.from('club_members').insert({ club_slug: club.slug, student_email: currentUser.email });
-        await supabase.from('clubs').update({ member_count: club.member_count + 1 }).eq('slug', club.slug);
-      }
-    }
-  };
-
-  // Club Executive: Update Next O-Week Event Live
-  const handleUpdateClubEvent = async (e) => {
-    e.preventDefault();
-    if (!clubEventTitle.trim() || !currentUser.managed_club_slug) return;
-    const nextDate = clubEventDate.trim() || 'O-Week · Feb 2027';
-    setClubs(
-      clubs.map((c) =>
-        c.slug === currentUser.managed_club_slug
-          ? { ...c, next_event_title: clubEventTitle.trim(), next_event_date: nextDate }
-          : c
-      )
-    );
-    if (isSupabaseConfigured) {
-      await supabase
-        .from('clubs')
-        .update({ next_event_title: clubEventTitle.trim(), next_event_date: nextDate })
-        .eq('slug', currentUser.managed_club_slug);
-    }
-    setClubEventTitle('');
-    setClubEventDate('');
-  };
-
-  // Send Direct Message
-  const handleSendMessage = async (e) => {
-    e.preventDefault();
-    if (!dmInput.trim() || !dmTarget) return;
-    const msgPayload = {
-      sender_email: currentUser.email,
-      sender_name: currentUser.full_name,
-      recipient_email: dmTarget.email,
-      recipient_name: dmTarget.name,
-      content: dmInput.trim(),
-    };
-    setMessages([...messages, { ...msgPayload, id: Date.now().toString() }]);
-    setDmInput('');
-    if (isSupabaseConfigured) {
-      await supabase.from('direct_messages').insert(msgPayload);
-    }
-  };
-
-  // ============================================================================
-  // VIEW 1: INVITE-ONLY UNIVERSITY LOGIN SCREEN (NO PUBLIC SIGN-UP)
-  // ============================================================================
-  if (!currentUser) {
-    return (
-      <div className="min-h-screen bg-[#F5F5F7] flex flex-col justify-between p-6 md:p-12">
-        <header className="max-w-6xl w-full mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#002B5C] flex items-center justify-center text-white font-bold shadow-sm">
-              AU
-            </div>
+  }
+  return (
+    <div className="landing">
+      <header className="landing-nav">
+        <a className="brand" href="#">
+          <span className="brand-mark">
+            <Leaf />
+          </span>
+          settle<span className="brand-dot">.</span>
+        </a>
+        <span className="muted">A little closer to feeling at home.</span>
+      </header>
+      <main className="landing-main">
+        <section>
+          <span className="eyebrow">YOUR NEXT CHAPTER STARTS WITH PEOPLE</span>
+          <h1>
+            New city.
+            <br />
+            New faces.
+            <br />
+            <em>Your place.</em>
+          </h1>
+          <p className="landing-lede">
+            Find a home, meet your people, and figure out university life
+            together. You belong here, even before you arrive.
+          </p>
+          <div className="landing-chips">
+            <span>
+              <House size={18} /> A place to live
+            </span>
+            <span>
+              <Users size={18} /> People to know
+            </span>
+            <span>
+              <Compass size={18} /> Things to try
+            </span>
+          </div>
+          <div className="landing-photo">
+            <img
+              src="https://images.unsplash.com/photo-1529156069898-49953e39b3ac?auto=format&fit=crop&w=1100&q=85"
+              alt="Friends spending time together outdoors"
+            />
             <div>
-              <div className="font-semibold text-[#1D1D1F] tracking-tight">Adelaide University</div>
-              <div className="text-xs text-[#6E6E73]">Official Pre-Arrival & Campus Ecosystem</div>
-            </div>
-          </div>
-          <div className="hidden sm:flex items-center gap-2 text-xs font-medium text-[#002B5C] bg-white px-3.5 py-1.5 rounded-full border border-black/5 shadow-2xs">
-            <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            University-Hosted · Zero External Data Retention
-          </div>
-        </header>
-
-        <main className="max-w-5xl w-full mx-auto my-auto py-10 grid md:grid-cols-2 gap-10 items-center">
-          <div className="space-y-6">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#002B5C]/8 text-[#002B5C] text-xs font-semibold">
-              <Lock className="w-3.5 h-3.5" />
-              Invite-Only Cohort Portal · Semester 1, 2027
-            </div>
-            <h1 className="text-4xl md:text-5xl font-semibold tracking-tight text-[#1D1D1F] leading-[1.1]">
-              Meet your cohort before you land in Adelaide.
-            </h1>
-            <p className="text-base text-[#6E6E73] leading-relaxed">
-              Verified degree rooms, campus clubs, and pre-vetted student housing—exclusively for offer-holders, current mentors, and registered student societies.
-            </p>
-            <div className="grid grid-cols-3 gap-4 pt-2">
-              <div className="bg-white p-4 rounded-2xl border border-black/5">
-                <div className="text-2xl font-semibold text-[#002B5C]">100%</div>
-                <div className="text-xs text-[#6E6E73] mt-0.5">Verified Uni Emails</div>
-              </div>
-              <div className="bg-white p-4 rounded-2xl border border-black/5">
-                <div className="text-2xl font-semibold text-[#002B5C]">40+</div>
-                <div className="text-xs text-[#6E6E73] mt-0.5">Degree Cohort Rooms</div>
-              </div>
-              <div className="bg-white p-4 rounded-2xl border border-black/5">
-                <div className="text-2xl font-semibold text-[#002B5C]">Zero</div>
-                <div className="text-xs text-[#6E6E73] mt-0.5">Third-Party Data Storage</div>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-3xl p-8 border border-black/5 shadow-xl shadow-black/[0.03] space-y-6">
-            <div>
-              <h2 className="text-xl font-semibold text-[#1D1D1F]">Sign in with University Email</h2>
-              <p className="text-sm text-[#6E6E73] mt-1">
-                No public registration. Use the email address that received your university offer or club executive credentials.
+              <span className="tag">A new beginning</span>
+              <p>
+                Make your first connection
+                <br />
+                before your first class.
               </p>
             </div>
-
-            <form onSubmit={handleMagicLinkLogin} className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-[#6E6E73] mb-1.5">
-                  Official University Email
-                </label>
-                <input
-                  type="email"
-                  required
-                  value={loginEmail}
-                  onChange={(e) => setLoginEmail(e.target.value)}
-                  placeholder="firstname.lastname@student.adelaide.edu.au"
-                  className="w-full px-4 py-3 rounded-xl bg-[#F5F5F7] border border-transparent focus:border-[#002B5C] focus:bg-white outline-none text-sm transition"
-                />
-              </div>
+          </div>
+        </section>
+        <aside className="signin-card">
+          <span className="round-icon">
+            <Leaf />
+          </span>
+          <h2>Come on in.</h2>
+          <p>Your university community, in one friendly place.</p>
+          <form onSubmit={login}>
+            <label htmlFor="email">Your invited email address</label>
+            <input
+              id="email"
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+            />
+            <button
+              className="button primary full"
+              disabled={sending || portal.loading}
+            >
+              {sending ? "Sending link…" : "Email me a sign-in link"}
+            </button>
+          </form>
+          <p className="fine">
+            Use the email linked to your existing university portal account.
+          </p>
+          {status && (
+            <p className="notice" role="status">
+              {status}
+            </p>
+          )}
+          {portal.error && (
+            <p className="error" role="alert">
+              {portal.error}
+            </p>
+          )}
+          <div className="divider">
+            <span>TAKE A LOOK AROUND</span>
+          </div>
+          <button
+            className="button soft full"
+            onClick={() => portal.enterDemo()}
+          >
+            Explore the student demo
+          </button>
+          <button
+            className="text-button full"
+            onClick={() => portal.enterDemo("club_exec")}
+          >
+            Preview as a club organiser
+          </button>
+          <p className="fine center">
+            Demo people, rooms, and events are fictional.
+            <br />
+            Demo actions stay in this browser.
+          </p>
+        </aside>
+      </main>
+      <footer>
+        Independent product prototype · Adelaide community preview
+      </footer>
+    </div>
+  );
+}
+export default function App() {
+  const portal = usePortal();
+  const { user, data, demo, busy, mutate } = portal;
+  const [tab, setTab] = useState("home"),
+    [mobile, setMobile] = useState(false),
+    [query, setQuery] = useState("");
+  const [maxRent, setMaxRent] = useState(400),
+    [suburb, setSuburb] = useState("All"),
+    [housingMode, setHousingMode] = useState("rooms");
+  const [category, setCategory] = useState("All"),
+    [peopleFilter, setPeopleFilter] = useState("Everyone");
+  const [dialog, setDialog] = useState(null),
+    [draft, setDraft] = useState(""),
+    [postTitle, setPostTitle] = useState(""),
+    [postBody, setPostBody] = useState("");
+  const [eventTitle, setEventTitle] = useState(""),
+    [eventDate, setEventDate] = useState("");
+  const [toast, setToast] = useState(""),
+    [local, setLocal] = useState({ steps: [], saved: [] });
+  const scope = user
+    ? `settle-personal-v1-${demo ? "demo" : user.email}`
+    : null;
+  useEffect(() => {
+    if (scope) setLocal(readSaved(scope, { steps: [], saved: [] }));
+  }, [scope]);
+  function updateLocal(next) {
+    setLocal(next);
+    if (scope) localStorage.setItem(scope, JSON.stringify(next));
+  }
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(""), 4000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+  function navigate(next) {
+    setTab(next);
+    setQuery("");
+    setMobile(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  function openChat(name, email) {
+    if (!email) {
+      setToast("This member has not provided a contact address.");
+      return;
+    }
+    setDraft("");
+    setDialog({ type: "chat", name, email });
+  }
+  const match = (...values) =>
+    values.join(" ").toLowerCase().includes(query.toLowerCase());
+  const saved = local.saved || [],
+    completed = local.steps || [];
+  function saveRoom(id) {
+    updateLocal({
+      ...local,
+      saved: saved.includes(id)
+        ? saved.filter((x) => x !== id)
+        : [...saved, id],
+    });
+  }
+  function toggleStep(id) {
+    updateLocal({
+      ...local,
+      steps: completed.includes(id)
+        ? completed.filter((x) => x !== id)
+        : [...completed, id],
+    });
+  }
+  async function joinClub(club) {
+    const joined = data.joinedClubs.includes(club.slug);
+    const ok = await mutate(
+      () =>
+        joined
+          ? supabase
+              .from("club_members")
+              .delete()
+              .match({ club_slug: club.slug, student_email: user.email })
+          : supabase
+              .from("club_members")
+              .insert({ club_slug: club.slug, student_email: user.email }),
+      (d) => ({
+        ...d,
+        joinedClubs: joined
+          ? d.joinedClubs.filter((s) => s !== club.slug)
+          : [...d.joinedClubs, club.slug],
+      }),
+    );
+    if (ok)
+      setToast(joined ? `You left ${club.name}.` : `You joined ${club.name}.`);
+  }
+  async function sendMessage(e) {
+    e.preventDefault();
+    if (!draft.trim()) return;
+    const payload = {
+      sender_email: user.email,
+      sender_name: user.full_name,
+      recipient_email: dialog.email,
+      recipient_name: dialog.name,
+      content: draft.trim(),
+    };
+    const ok = await mutate(
+      () => supabase.from("direct_messages").insert(payload).select().single(),
+      (d, row) => ({
+        ...d,
+        messages: [
+          ...d.messages,
+          row || {
+            ...payload,
+            id: crypto.randomUUID(),
+            created_at: new Date().toISOString(),
+          },
+        ],
+      }),
+    );
+    if (ok) setDraft("");
+  }
+  async function createPost(e) {
+    e.preventDefault();
+    const payload = {
+      title: postTitle.trim(),
+      body: postBody.trim(),
+      degree_code: user.degree_code || "BIT",
+      author_name: user.full_name,
+      author_badge: user.role === "club_exec" ? "Club organiser" : "Student",
+      author_country: user.home_country,
+      replies: [],
+    };
+    if (!payload.title || !payload.body) return;
+    const ok = await mutate(
+      () => supabase.from("degree_posts").insert(payload).select().single(),
+      (d, row) => ({
+        ...d,
+        posts: [row || { ...payload, id: crypto.randomUUID() }, ...d.posts],
+      }),
+    );
+    if (ok) {
+      setDialog(null);
+      setPostTitle("");
+      setPostBody("");
+      setToast("Your conversation is posted.");
+    }
+  }
+  async function reply(e) {
+    e.preventDefault();
+    if (!draft.trim()) return;
+    const post = data.posts.find((p) => p.id === dialog.post.id);
+    const replies = [
+      ...(post.replies || []),
+      { author: user.full_name, badge: "Student", text: draft.trim() },
+    ];
+    const ok = await mutate(
+      () =>
+        supabase
+          .from("degree_posts")
+          .update({ replies })
+          .eq("id", post.id)
+          .select()
+          .single(),
+      (d) => ({
+        ...d,
+        posts: d.posts.map((p) => (p.id === post.id ? { ...p, replies } : p)),
+      }),
+    );
+    if (ok) setDraft("");
+  }
+  async function updateEvent(e) {
+    e.preventDefault();
+    const payload = {
+      next_event_title: eventTitle.trim(),
+      next_event_date: eventDate.trim(),
+    };
+    const ok = await mutate(
+      () =>
+        supabase
+          .from("clubs")
+          .update(payload)
+          .eq("slug", user.managed_club_slug)
+          .select()
+          .single(),
+      (d) => ({
+        ...d,
+        clubs: d.clubs.map((c) =>
+          c.slug === user.managed_club_slug ? { ...c, ...payload } : c,
+        ),
+      }),
+    );
+    if (ok) {
+      setDialog(null);
+      setToast("Your club event is updated.");
+    }
+  }
+  if (!user) return <Landing portal={portal} />;
+  const rooms = data.housing.filter(
+    (h) =>
+      h.weekly_rent <= maxRent &&
+      (suburb === "All" || h.suburb === suburb) &&
+      match(h.title, h.suburb) &&
+      (housingMode !== "saved" || saved.includes(h.id)),
+  );
+  const clubs = data.clubs.filter(
+    (c) =>
+      (category === "All" || c.category === category) &&
+      match(c.name, c.description, c.category),
+  );
+  const people = data.profiles.filter(
+    (p) =>
+      p.email !== user.email &&
+      match(p.full_name, p.home_country, p.degree_code) &&
+      (peopleFilter === "Everyone" ||
+        (peopleFilter === "My course"
+          ? p.degree_code === user.degree_code
+          : ["senior_mentor", "club_exec"].includes(p.role))),
+  );
+  const percent = Math.round(
+    (steps.filter((s) => completed.includes(s.id)).length / steps.length) * 100,
+  );
+  const nextSteps = steps.filter((s) => !completed.includes(s.id)).slice(0, 3);
+  const conversation =
+    dialog?.type === "chat"
+      ? data.messages.filter(
+          (m) =>
+            (m.sender_email === user.email &&
+              m.recipient_email === dialog.email) ||
+            (m.sender_email === dialog.email &&
+              m.recipient_email === user.email),
+        )
+      : [];
+  const thread =
+    dialog?.type === "post"
+      ? data.posts.find((p) => p.id === dialog.post.id)
+      : null;
+  function RoomCard({ room, compact = false }) {
+    return (
+      <article className={`room-card ${compact ? "compact" : ""}`}>
+        <div className="room-image">
+          {demo && room.image ? (
+            <img
+              src={room.image}
+              alt="Illustrative interior for this sample room"
+              loading="lazy"
+            />
+          ) : (
+            <div className="room-placeholder">
+              <House size={50} />
+              <span>Room in {room.suburb}</span>
+            </div>
+          )}
+          <span className="photo-tag">
+            {demo ? "Sample listing" : room.room_type || "Room"}
+          </span>
+          <button
+            className={`save-button ${saved.includes(room.id) ? "is-saved" : ""}`}
+            aria-label={`${saved.includes(room.id) ? "Unsave" : "Save"} ${room.title}`}
+            aria-pressed={saved.includes(room.id)}
+            onClick={() => saveRoom(room.id)}
+          >
+            <Bookmark
+              size={18}
+              fill={saved.includes(room.id) ? "currentColor" : "none"}
+            />
+          </button>
+        </div>
+        <div className="room-body">
+          <div className="row">
+            <span className="location">
+              <MapPin size={14} />
+              {room.suburb}
+            </span>
+            <strong>
+              ${room.weekly_rent}
+              <small> / week</small>
+            </strong>
+          </div>
+          <h3>
+            <button
+              className="title-button"
+              onClick={() => setDialog({ type: "room", room })}
+            >
+              {room.title}
+            </button>
+          </h3>
+          <p>
+            {room.room_type} ·{" "}
+            {room.bills_included ? "Bills included" : "Bills additional"}
+          </p>
+          {!compact && (
+            <div className="room-meta">
+              <span>
+                <Bus size={16} />
+                {room.commute_mins
+                  ? `${room.commute_mins} min · listed commute`
+                  : "Check campus commute"}
+              </span>
               <button
-                type="submit"
-                disabled={authLoading}
-                className="w-full py-3 rounded-xl bg-[#002B5C] hover:bg-[#001F42] text-white font-medium text-sm transition flex items-center justify-center gap-2 cursor-pointer"
+                className="text-button"
+                onClick={() => setDialog({ type: "room", room })}
               >
-                {authLoading ? 'Sending Magic Link...' : 'Send Instant Access Link'}
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </form>
-
-            {authStatus.msg && (
-              <div
-                className={`p-3.5 rounded-xl text-xs leading-relaxed ${
-                  authStatus.type === 'error'
-                    ? 'bg-red-50 text-red-700 border border-red-200'
-                    : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                }`}
-              >
-                {authStatus.msg}
-              </div>
-            )}
-
-            <div className="pt-4 border-t border-black/5 space-y-2.5">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6E6E73]">
-                Live Pitch Demo — Instant Role Preview
-              </div>
-              <button
-                type="button"
-                onClick={() => setCurrentUser(DEMO_USERS.student)}
-                className="w-full py-2.5 px-4 rounded-xl bg-[#F5F5F7] hover:bg-[#EBEBF0] text-[#1D1D1F] text-xs font-medium flex items-center justify-between transition cursor-pointer"
-              >
-                <span>Enter as Incoming BIT Student (Araf Rahman)</span>
-                <span className="text-[#002B5C] font-semibold">Launch →</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setCurrentUser(DEMO_USERS.club_exec)}
-                className="w-full py-2.5 px-4 rounded-xl bg-[#F5F5F7] hover:bg-[#EBEBF0] text-[#1D1D1F] text-xs font-medium flex items-center justify-between transition cursor-pointer"
-              >
-                <span>Enter as Club Executive (AIML Club Admin)</span>
-                <span className="text-[#D4002A] font-semibold">Launch →</span>
+                View room
               </button>
             </div>
-          </div>
-        </main>
-
-        <footer className="max-w-6xl w-full mx-auto text-center text-xs text-[#6E6E73]">
-          White-Label Campus Infrastructure · Isolated Tenant Instance (`ap-southeast-2` Sydney)
-        </footer>
-      </div>
+          )}
+        </div>
+      </article>
     );
   }
-
-  // Filtered data for active views
-  const activeDegreeObj = degrees.find((d) => d.code === selectedDegree) || {
-    code: selectedDegree,
-    name: 'Bachelor of Information Technology',
-    faculty: 'Sciences, Engineering & Technology',
-    campus: 'North Terrace',
-    student_count: 342,
-  };
-
-  const filteredPeers = profiles.filter((p) => {
-    const matchesDegree = p.degree_code === selectedDegree;
-    const matchesCountry = countryFilter === 'All' || p.home_country === countryFilter;
-    return matchesDegree && matchesCountry;
-  });
-
-  const degreePosts = posts.filter((p) => p.degree_code === selectedDegree);
-
-  const filteredHousing = housing.filter((h) => {
-    const matchesSuburb = suburbFilter === 'All' || h.suburb === suburbFilter;
-    const matchesRent = h.weekly_rent <= maxRent;
-    return matchesSuburb && matchesRent;
-  });
-
-  const activeThread = messages.filter(
-    (m) =>
-      dmTarget &&
-      ((m.sender_email === currentUser.email && m.recipient_email === dmTarget.email) ||
-        (m.sender_email === dmTarget.email && m.recipient_email === currentUser.email))
-  );
-
-  // ============================================================================
-  // VIEW 2: AUTHENTICATED UNIVERSITY ECOSYSTEM
-  // ============================================================================
+  function PersonCard({ person, index }) {
+    return (
+      <article className="person-card">
+        <div className="row">
+          <Avatar name={person.full_name} index={index} />
+          {["senior_mentor", "club_exec"].includes(person.role) && (
+            <span className="tag">Student mentor</span>
+          )}
+        </div>
+        <h3>{person.full_name}</h3>
+        <span className="muted">
+          {person.degree_code} · {person.home_city || person.home_country}
+        </span>
+        <p>{person.bio || "Say hello and get to know someone new."}</p>
+        <button
+          className="button outline full"
+          onClick={() => openChat(person.full_name, person.email)}
+        >
+          <MessageCircle size={17} />
+          Say hello
+        </button>
+      </article>
+    );
+  }
   return (
-    <div className="min-h-screen bg-[#F5F5F7] text-[#1D1D1F] flex flex-col">
-      {/* Top Apple-Clean Navigation Bar */}
-      <header className="sticky top-0 z-30 bg-white/85 backdrop-blur-xl border-b border-black/5">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#002B5C] text-white font-bold text-sm flex items-center justify-center">
-              AU
-            </div>
-            <div>
-              <div className="text-sm font-semibold tracking-tight leading-none">Adelaide University</div>
-              <div className="text-[11px] text-[#6E6E73] mt-0.5">Pre-Arrival & Campus Portal</div>
-            </div>
-          </div>
-
-          {/* Primary Navigation Pills */}
-          <nav className="hidden md:flex items-center bg-[#F5F5F7] p-1 rounded-full border border-black/5">
-            {[
-              { id: 'cohort', label: 'Degree Rooms', icon: GraduationCap },
-              { id: 'clubs', label: 'Campus Clubs', icon: Users },
-              { id: 'housing', label: 'Housing & Roommates', icon: Home },
-              { id: 'arrival', label: 'Arrival Prep', icon: CheckCircle2 },
-              { id: 'custody', label: 'Uni Admin & Custody', icon: ShieldCheck },
-            ].map((tab) => {
-              const Icon = tab.icon;
-              const active = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-medium transition cursor-pointer ${
-                    active
-                      ? 'bg-white text-[#002B5C] shadow-xs'
-                      : 'text-[#6E6E73] hover:text-[#1D1D1F]'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  {tab.label}
-                </button>
-              );
-            })}
-          </nav>
-
-          {/* Active User & Role Switcher */}
-          <div className="flex items-center gap-2.5">
-            <button
-              onClick={() =>
-                setCurrentUser(
-                  currentUser.role === 'club_exec' ? DEMO_USERS.student : DEMO_USERS.club_exec
-                )
-              }
-              title="Switch Demo Role"
-              className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium px-3 py-1.5 rounded-full bg-[#002B5C]/8 text-[#002B5C] hover:bg-[#002B5C]/15 transition cursor-pointer"
-            >
-              <SlidersHorizontal className="w-3 h-3" />
-              {currentUser.role === 'club_exec' ? 'Role: Club Exec' : 'Role: Student'}
-            </button>
-            <div className="flex items-center gap-2 pl-2 border-l border-black/10">
-              <div className="w-8 h-8 rounded-full bg-[#002B5C] text-white text-xs font-semibold flex items-center justify-center">
-                {currentUser.avatar_initials}
-              </div>
-              <button
-                onClick={() => setCurrentUser(null)}
-                title="Sign Out"
-                className="p-1.5 text-[#6E6E73] hover:text-[#D4002A] transition cursor-pointer"
-              >
-                <LogOut className="w-4 h-4" />
-              </button>
-            </div>
+    <div className="app-shell">
+      <aside className={`sidebar ${mobile ? "open" : ""}`}>
+        <a
+          className="brand"
+          href="#home"
+          onClick={(e) => {
+            e.preventDefault();
+            navigate("home");
+          }}
+        >
+          <span className="brand-mark">
+            <Leaf />
+          </span>
+          settle<span className="brand-dot">.</span>
+        </a>
+        <div className="university">
+          <span className="uni-monogram">AU</span>
+          <div>
+            <strong>Adelaide community</strong>
+            <span>
+              {demo ? "Student experience preview" : "University portal"}
+            </span>
           </div>
         </div>
-
-        {/* Mobile Tab Strip */}
-        <div className="flex md:hidden overflow-x-auto px-4 py-2 gap-1.5 border-t border-black/5 bg-white">
-          {[
-            { id: 'cohort', label: 'Degrees' },
-            { id: 'clubs', label: 'Clubs' },
-            { id: 'housing', label: 'Housing' },
-            { id: 'arrival', label: 'Arrival' },
-            { id: 'custody', label: 'Uni Custody' },
-          ].map((t) => (
+        <span className="nav-label">MAKE YOURSELF AT HOME</span>
+        <nav>
+          {tabs.map((t) => (
             <button
               key={t.id}
-              onClick={() => setActiveTab(t.id)}
-              className={`px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap ${
-                activeTab === t.id ? 'bg-[#002B5C] text-white' : 'bg-[#F5F5F7] text-[#6E6E73]'
-              }`}
+              className={tab === t.id ? "active" : ""}
+              aria-current={tab === t.id ? "page" : undefined}
+              onClick={() => navigate(t.id)}
             >
-              {t.label}
+              <t.icon size={20} />
+              {t.name}
+              {tab === t.id && <span className="active-marker" />}
             </button>
           ))}
+        </nav>
+        <div className="sidebar-note">
+          <span className="note-icon">
+            <Coffee size={24} />
+          </span>
+          <h3>Everyone starts somewhere.</h3>
+          <p>A simple hello could be the start of something good.</p>
+          <button className="text-button" onClick={() => navigate("people")}>
+            Meet your community
+          </button>
         </div>
-      </header>
-
-      {/* Main Content Container */}
-      <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 flex-1">
-        {/* ====================================================================
-            TAB 1: DEGREE COHORT ROOMS
-           ==================================================================== */}
-        {activeTab === 'cohort' && (
-          <div className="grid lg:grid-cols-12 gap-8">
-            {/* Left Column: All University Degrees */}
-            <aside className="lg:col-span-4 space-y-4">
-              <div className="bg-white rounded-3xl p-5 border border-black/5">
-                <div className="text-xs font-semibold uppercase tracking-wider text-[#6E6E73] mb-3">
-                  Adelaide University Degree Rooms
-                </div>
-                <div className="space-y-1.5">
-                  {degrees.map((deg) => {
-                    const isSelected = deg.code === selectedDegree;
-                    const isMyDegree = deg.code === currentUser.degree_code;
-                    return (
-                      <button
-                        key={deg.code}
-                        onClick={() => setSelectedDegree(deg.code)}
-                        className={`w-full text-left p-3 rounded-2xl transition flex items-center justify-between cursor-pointer ${
-                          isSelected
-                            ? 'bg-[#002B5C] text-white shadow-sm'
-                            : 'hover:bg-[#F5F5F7] text-[#1D1D1F]'
-                        }`}
-                      >
-                        <div>
-                          <div className="text-xs font-semibold flex items-center gap-2">
-                            <span>{deg.name}</span>
-                            {isMyDegree && (
-                              <span
-                                className={`text-[10px] px-2 py-0.5 rounded-full ${
-                                  isSelected ? 'bg-white/20 text-white' : 'bg-[#002B5C]/10 text-[#002B5C]'
-                                }`}
-                              >
-                                Your Cohort
-                              </span>
-                            )}
-                          </div>
-                          <div
-                            className={`text-[11px] mt-0.5 ${
-                              isSelected ? 'text-white/75' : 'text-[#6E6E73]'
-                            }`}
-                          >
-                            {deg.campus} · {deg.student_count} verified members
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Filter Peers by Country */}
-              <div className="bg-white rounded-3xl p-5 border border-black/5 space-y-3">
-                <div className="text-xs font-semibold uppercase tracking-wider text-[#6E6E73]">
-                  Filter Peers by Origin
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {['All', 'Bangladesh', 'India', 'China', 'Malaysia', 'Australia'].map((country) => (
-                    <button
-                      key={country}
-                      onClick={() => setCountryFilter(country)}
-                      className={`px-3 py-1.5 rounded-full text-xs font-medium transition cursor-pointer ${
-                        countryFilter === country
-                          ? 'bg-[#002B5C] text-white'
-                          : 'bg-[#F5F5F7] text-[#6E6E73] hover:text-[#1D1D1F]'
-                      }`}
-                    >
-                      {country}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </aside>
-
-            {/* Right Column: Cohort Roster + Pre-Arrival Q&A Feed */}
-            <div className="lg:col-span-8 space-y-6">
-              {/* Degree Header Banner */}
-              <div className="bg-white rounded-3xl p-6 border border-black/5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <div className="text-xs font-semibold text-[#D4002A] uppercase tracking-wider">
-                    {activeDegreeObj.faculty}
-                  </div>
-                  <h1 className="text-2xl font-semibold tracking-tight mt-1">{activeDegreeObj.name}</h1>
-                  <p className="text-xs text-[#6E6E73] mt-1">
-                    {activeDegreeObj.campus} Campus · {activeDegreeObj.student_count} Verified Offer-Holders & Mentors
-                  </p>
-                </div>
-                <button
-                  onClick={() => setShowNewPost(!showNewPost)}
-                  className="px-4 py-2.5 rounded-full bg-[#002B5C] hover:bg-[#001F42] text-white text-xs font-medium flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" />
-                  Ask Cohort / Post
-                </button>
-              </div>
-
-              {/* New Post Composer */}
-              {showNewPost && (
-                <form onSubmit={handleCreatePost} className="bg-white rounded-3xl p-6 border border-[#002B5C]/20 space-y-3">
-                  <div className="text-sm font-semibold">Post to {activeDegreeObj.name}</div>
-                  <input
-                    type="text"
-                    required
-                    value={newPostTitle}
-                    onChange={(e) => setNewPostTitle(e.target.value)}
-                    placeholder="Question or topic (e.g., Anyone on SQ279 arriving Feb 12?)"
-                    className="w-full px-4 py-2.5 rounded-xl bg-[#F5F5F7] text-sm outline-none"
-                  />
-                  <textarea
-                    rows={3}
-                    required
-                    value={newPostBody}
-                    onChange={(e) => setNewPostBody(e.target.value)}
-                    placeholder="Share details, arrival flight, or course prep questions..."
-                    className="w-full px-4 py-2.5 rounded-xl bg-[#F5F5F7] text-sm outline-none"
-                  />
-                  <div className="flex justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setShowNewPost(false)}
-                      className="px-4 py-2 rounded-full text-xs text-[#6E6E73] hover:bg-[#F5F5F7]"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      className="px-5 py-2 rounded-full bg-[#002B5C] text-white text-xs font-medium cursor-pointer"
-                    >
-                      Publish to Room
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              {/* Verified Students in this Degree */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-[#1D1D1F]">
-                    Verified Cohort Members ({filteredPeers.length})
-                  </h2>
-                  <span className="text-xs text-[#6E6E73]">Tap Message to connect before O-Week</span>
-                </div>
-
-                <div className="grid sm:grid-cols-2 gap-4">
-                  {filteredPeers.map((peer) => (
-                    <div
-                      key={peer.email}
-                      className="bg-white rounded-3xl p-5 border border-black/5 flex flex-col justify-between gap-4"
-                    >
-                      <div className="space-y-2.5">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-full bg-[#002B5C]/10 text-[#002B5C] font-semibold text-xs flex items-center justify-center">
-                              {peer.avatar_initials}
-                            </div>
-                            <div>
-                              <div className="text-sm font-semibold flex items-center gap-1.5">
-                                <span>{peer.full_name}</span>
-                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                              </div>
-                              <div className="text-xs text-[#6E6E73]">
-                                {peer.home_city}, {peer.home_country} · {peer.intake}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                        <p className="text-xs text-[#424245] leading-relaxed">{peer.bio}</p>
-                      </div>
-
-                      <div className="pt-3 border-t border-black/5 flex items-center justify-between">
-                        <div className="text-[11px] text-[#6E6E73] flex items-center gap-1">
-                          <MapPin className="w-3 h-3 text-[#002B5C]" />
-                          Target: <strong className="text-[#1D1D1F]">{peer.target_suburb}</strong>
-                        </div>
-                        {peer.email !== currentUser.email && (
-                          <button
-                            onClick={() => setDmTarget({ name: peer.full_name, email: peer.email })}
-                            className="px-3.5 py-1.5 rounded-full bg-[#F5F5F7] hover:bg-[#002B5C] hover:text-white text-[#002B5C] text-xs font-medium transition cursor-pointer"
-                          >
-                            Message
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Degree Cohort Q&A Discussions */}
-              <div className="space-y-3 pt-2">
-                <h2 className="text-sm font-semibold text-[#1D1D1F]">
-                  Pre-Arrival Course & Travel Discussions
-                </h2>
-                {degreePosts.length === 0 ? (
-                  <div className="bg-white rounded-3xl p-8 text-center text-xs text-[#6E6E73] border border-black/5">
-                    No threads in this degree room yet—start the first pre-arrival question above.
-                  </div>
-                ) : (
-                  degreePosts.map((post) => (
-                    <div key={post.id} className="bg-white rounded-3xl p-6 border border-black/5 space-y-4">
-                      <div>
-                        <div className="flex items-center gap-2 text-xs text-[#6E6E73]">
-                          <span className="font-semibold text-[#1D1D1F]">{post.author_name}</span>
-                          <span className="px-2 py-0.5 rounded-full bg-[#F5F5F7] text-[11px]">
-                            {post.author_badge}
-                          </span>
-                          {post.author_country && <span>· From {post.author_country}</span>}
-                        </div>
-                        <h3 className="text-base font-semibold mt-2">{post.title}</h3>
-                        <p className="text-sm text-[#424245] mt-1 leading-relaxed">{post.body}</p>
-                      </div>
-
-                      {/* Replies */}
-                      {post.replies && post.replies.length > 0 && (
-                        <div className="space-y-2 pl-4 border-l-2 border-[#002B5C]/15">
-                          {post.replies.map((rep, idx) => (
-                            <div key={idx} className="bg-[#F5F5F7] rounded-2xl p-3 text-xs">
-                              <div className="font-semibold text-[#002B5C]">
-                                {rep.author}{' '}
-                                <span className="font-normal text-[#6E6E73]">({rep.badge})</span>
-                              </div>
-                              <p className="text-[#1D1D1F] mt-1">{rep.text}</p>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-
-                      {/* Reply Input */}
-                      <div className="flex gap-2 pt-1">
-                        <input
-                          type="text"
-                          value={replyDrafts[post.id] || ''}
-                          onChange={(e) => setReplyDrafts({ ...replyDrafts, [post.id]: e.target.value })}
-                          placeholder="Write a helpful reply..."
-                          className="flex-1 px-3.5 py-2 rounded-full bg-[#F5F5F7] text-xs outline-none"
-                        />
-                        <button
-                          onClick={() => handleAddReply(post)}
-                          className="px-4 py-2 rounded-full bg-[#002B5C] text-white text-xs font-medium cursor-pointer"
-                        >
-                          Reply
-                        </button>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
+        <button className="sidebar-profile" onClick={portal.logout}>
+          <Avatar name={user.full_name} small />
+          <span>
+            <strong>{user.full_name}</strong>
+            <small>{demo ? "Leave demo" : "Sign out"}</small>
+          </span>
+          <LogOut size={18} />
+        </button>
+      </aside>
+      {mobile && (
+        <button
+          className="mobile-shade"
+          aria-label="Close navigation"
+          onClick={() => setMobile(false)}
+        />
+      )}
+      <div className="main-shell">
+        <header className="topbar">
+          <div className="topbar-left">
+            <button
+              className="icon-button mobile-toggle"
+              aria-label="Open navigation"
+              onClick={() => setMobile(!mobile)}
+            >
+              <Menu />
+            </button>
+            <span>YOUR UNIVERSITY, A LITTLE MORE CONNECTED</span>
           </div>
-        )}
-
-        {/* ====================================================================
-            TAB 2: CAMPUS CLUBS & SOCIETIES (+ LIVE CLUB EXEC ADMIN PANEL)
-           ==================================================================== */}
-        {activeTab === 'clubs' && (
-          <div className="space-y-6">
-            <div className="bg-white rounded-3xl p-6 border border-black/5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div>
-                <h1 className="text-2xl font-semibold tracking-tight">Campus Clubs & Societies</h1>
-                <p className="text-xs text-[#6E6E73] mt-1">
-                  Join official student clubs before O-Week and RSVP to pre-arrival online mixers.
-                </p>
-              </div>
-              <div className="text-xs bg-[#F5F5F7] px-4 py-2 rounded-full text-[#6E6E73]">
-                Joined <strong className="text-[#002B5C]">{joinedClubs.length}</strong> clubs before arrival
-              </div>
-            </div>
-
-            {/* Club Executive Live Admin Console (Visible when signed in with Club Exec credentials) */}
-            {currentUser.role === 'club_exec' && (
-              <form
-                onSubmit={handleUpdateClubEvent}
-                className="bg-[#002B5C] text-white rounded-3xl p-6 shadow-lg flex flex-col md:flex-row items-start md:items-end justify-between gap-4"
-              >
-                <div className="space-y-2 flex-1 w-full">
-                  <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider bg-white/15 px-3 py-1 rounded-full">
-                    <Award className="w-3.5 h-3.5" />
-                    Club Executive Console · AIML Club
-                  </div>
-                  <div className="text-sm font-medium">
-                    Publish a new Pre-Arrival Mixer or O-Week Event directly to incoming students:
-                  </div>
-                  <div className="grid sm:grid-cols-2 gap-3 pt-1">
-                    <input
-                      type="text"
-                      required
-                      value={clubEventTitle}
-                      onChange={(e) => setClubEventTitle(e.target.value)}
-                      placeholder="New Event Title (e.g., O-Week Pizza & AI Demo Night)"
-                      className="px-4 py-2.5 rounded-xl bg-white/10 border border-white/20 text-white placeholder:text-white/60 text-xs outline-none"
-                    />
-                    <input
-                      type="text"
-                      value={clubEventDate}
-                      onChange={(e) => setClubEventDate(e.target.value)}
-                      placeholder="Date & Time (e.g., Feb 27, 2027 · 5:00 PM)"
-                      className="px-4 py-2.5 rounded-xl bg-white/10 border border-white/20 text-white placeholder:text-white/60 text-xs outline-none"
-                    />
-                  </div>
-                </div>
-                <button
-                  type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-white text-[#002B5C] font-semibold text-xs hover:bg-white/90 transition whitespace-nowrap cursor-pointer"
-                >
-                  Update Club Event Live
-                </button>
-              </form>
-            )}
-
-            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {clubs.map((club) => {
-                const isJoined = joinedClubs.includes(club.slug);
-                return (
-                  <div
-                    key={club.slug}
-                    className="bg-white rounded-3xl p-6 border border-black/5 flex flex-col justify-between gap-5"
-                  >
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-semibold px-3 py-1 rounded-full bg-[#F5F5F7] text-[#002B5C]">
-                          {club.category}
-                        </span>
-                        <span className="text-xs text-[#6E6E73] font-medium">
-                          {club.member_count} members
-                        </span>
-                      </div>
-                      <div>
-                        <h3 className="text-lg font-semibold">{club.name}</h3>
-                        <p className="text-xs font-medium text-[#002B5C] mt-0.5">{club.tagline}</p>
-                        <p className="text-xs text-[#6E6E73] mt-2 leading-relaxed">{club.description}</p>
-                      </div>
-
-                      <div className="bg-[#F5F5F7] rounded-2xl p-3.5 space-y-1.5 text-xs">
-                        <div className="font-semibold text-[#1D1D1F] flex items-center gap-1.5">
-                          <Calendar className="w-3.5 h-3.5 text-[#D4002A]" />
-                          {club.next_event_title}
-                        </div>
-                        <div className="text-[11px] text-[#6E6E73]">{club.next_event_date}</div>
-                        <div className="text-[11px] text-[#6E6E73]">O-Week Stall: {club.oweek_booth}</div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 pt-2 border-t border-black/5">
-                      <button
-                        onClick={() => handleToggleClub(club)}
-                        className={`flex-1 py-2.5 rounded-full text-xs font-semibold transition cursor-pointer ${
-                          isJoined
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            : 'bg-[#002B5C] text-white hover:bg-[#001F42]'
-                        }`}
-                      >
-                        {isJoined ? '✓ Joined for O-Week' : 'Join Before O-Week'}
-                      </button>
-                      <button
-                        onClick={() => setDmTarget({ name: `${club.name} Exec`, email: club.exec_contact_email })}
-                        className="px-3.5 py-2.5 rounded-full bg-[#F5F5F7] hover:bg-[#EBEBF0] text-xs font-medium text-[#1D1D1F] cursor-pointer"
-                      >
-                        Ask Exec
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+          <div className="topbar-right">
+            <span className="preview-badge">
+              {demo ? "Demo · sample data" : user.intake || "Your community"}
+            </span>
+            <button
+              className="icon-button inbox-button"
+              aria-label="Open messages"
+              onClick={() => setDialog({ type: "inbox" })}
+            >
+              <MessageCircle size={21} />
+              {data.messages.length > 0 && <span className="message-dot" />}
+            </button>
+            <Avatar name={user.full_name} small />
           </div>
-        )}
-
-        {/* ====================================================================
-            TAB 3: VERIFIED HOUSING & ROOMMATE HUB
-           ==================================================================== */}
-        {activeTab === 'housing' && (
-          <div className="space-y-6">
-            <div className="bg-white rounded-3xl p-6 border border-black/5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div>
-                <h1 className="text-2xl font-semibold tracking-tight">Verified Student Housing & Roommates</h1>
-                <p className="text-xs text-[#6E6E73] mt-1">
-                  Scam-free accommodation near North Terrace and verified incoming students teaming up on leases.
-                </p>
-              </div>
-
-              {/* Apple Segmented Control */}
-              <div className="inline-flex bg-[#F5F5F7] p-1 rounded-full border border-black/5 self-start">
-                <button
-                  onClick={() => setHousingSubTab('rentals')}
-                  className={`px-4 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
-                    housingSubTab === 'rentals' ? 'bg-white text-[#002B5C] shadow-xs' : 'text-[#6E6E73]'
-                  }`}
-                >
-                  Verified Rentals ({filteredHousing.length})
-                </button>
-                <button
-                  onClick={() => setHousingSubTab('roommates')}
-                  className={`px-4 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
-                    housingSubTab === 'roommates' ? 'bg-white text-[#002B5C] shadow-xs' : 'text-[#6E6E73]'
-                  }`}
-                >
-                  Find a Roommate ({roommates.length})
-                </button>
-              </div>
-            </div>
-
-            {housingSubTab === 'rentals' ? (
-              <>
-                {/* Suburb & Budget Filter Bar */}
-                <div className="bg-white rounded-2xl p-4 border border-black/5 flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {['All', 'Adelaide CBD', 'North Adelaide', 'Tranmere', 'Kilburn'].map((sub) => (
-                      <button
-                        key={sub}
-                        onClick={() => setSuburbFilter(sub)}
-                        className={`px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer ${
-                          suburbFilter === sub ? 'bg-[#002B5C] text-white' : 'bg-[#F5F5F7] text-[#6E6E73]'
-                        }`}
-                      >
-                        {sub}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-3 text-xs">
-                    <span className="text-[#6E6E73]">Max Weekly Rent:</span>
-                    <input
-                      type="range"
-                      min="200"
-                      max="420"
-                      step="10"
-                      value={maxRent}
-                      onChange={(e) => setMaxRent(Number(e.target.value))}
-                      className="accent-[#002B5C]"
-                    />
-                    <span className="font-semibold text-[#002B5C] w-14">${maxRent}/wk</span>
-                  </div>
-                </div>
-
-                <div className="grid md:grid-cols-2 gap-5">
-                  {filteredHousing.map((item) => (
-                    <div
-                      key={item.id}
-                      className="bg-white rounded-3xl p-6 border border-black/5 flex flex-col justify-between gap-4"
-                    >
-                      <div className="space-y-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <span
-                            className={`text-[11px] font-semibold px-3 py-1 rounded-full ${
-                              item.verification_type === 'Uni-Approved Provider'
-                                ? 'bg-[#002B5C]/10 text-[#002B5C]'
-                                : 'bg-emerald-50 text-emerald-700'
-                            }`}
-                          >
-                            ✓ {item.verification_type}
-                          </span>
-                          <div className="text-right">
-                            <span className="text-lg font-bold text-[#1D1D1F]">${item.weekly_rent}</span>
-                            <span className="text-xs text-[#6E6E73]">/wk</span>
-                          </div>
-                        </div>
-
-                        <div>
-                          <h3 className="text-base font-semibold">{item.title}</h3>
-                          <div className="text-xs text-[#6E6E73] mt-0.5">
-                            {item.suburb} · {item.room_type} · {item.bills_included ? 'Bills Included' : 'Bills Split'}
-                          </div>
-                        </div>
-
-                        <div className="bg-[#F5F5F7] rounded-2xl p-3 text-xs flex items-center justify-between">
-                          <span className="flex items-center gap-1.5 font-medium text-[#1D1D1F]">
-                            <Bus className="w-4 h-4 text-[#002B5C]" />
-                            {item.commute_route}
-                          </span>
-                          <span className="font-semibold text-[#002B5C]">{item.commute_mins} min to uni</span>
-                        </div>
-
-                        <p className="text-xs text-[#424245] leading-relaxed">{item.notes}</p>
-                      </div>
-
-                      <div className="pt-3 border-t border-black/5 flex items-center justify-between">
-                        <span className="text-[11px] text-[#6E6E73]">Available: {item.available_from}</span>
-                        <button
-                          onClick={() => setDmTarget({ name: item.lister_name, email: item.lister_email })}
-                          className="px-4 py-2 rounded-full bg-[#002B5C] text-white text-xs font-medium hover:bg-[#001F42] cursor-pointer"
-                        >
-                          Message Lister
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <div className="grid md:grid-cols-3 gap-5">
-                {roommates.map((rm) => {
-                  const requested = groupRequests.includes(rm.id);
-                  return (
-                    <div
-                      key={rm.id}
-                      className="bg-white rounded-3xl p-6 border border-black/5 flex flex-col justify-between gap-4"
-                    >
-                      <div className="space-y-3">
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <h3 className="text-base font-semibold">{rm.student_name}</h3>
-                            <div className="text-xs text-[#6E6E73]">{rm.degree_name}</div>
-                          </div>
-                          <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#002B5C]/10 text-[#002B5C]">
-                            ${rm.budget_min}–${rm.budget_max}/wk
-                          </span>
-                        </div>
-                        <div className="text-xs text-[#6E6E73]">
-                          From <strong className="text-[#1D1D1F]">{rm.home_origin}</strong> · Move-in {rm.move_in_month}
-                        </div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {rm.preferred_suburbs.map((s) => (
-                            <span key={s} className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#F5F5F7] font-medium">
-                              {s}
-                            </span>
-                          ))}
-                        </div>
-                        <p className="text-xs text-[#424245] leading-relaxed">{rm.bio}</p>
-                        <div className="flex flex-wrap gap-1.5">
-                          {rm.lifestyle_tags.map((tag) => (
-                            <span key={tag} className="text-[10px] px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700">
-                              {tag}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="flex gap-2 pt-3 border-t border-black/5">
-                        <button
-                          onClick={() => setGroupRequests([...groupRequests, rm.id])}
-                          className={`flex-1 py-2 rounded-full text-xs font-semibold cursor-pointer ${
-                            requested ? 'bg-emerald-50 text-emerald-700' : 'bg-[#002B5C] text-white'
-                          }`}
-                        >
-                          {requested ? '✓ House Group Sent' : 'Team Up for Lease'}
-                        </button>
-                        <button
-                          onClick={() => setDmTarget({ name: rm.student_name, email: rm.student_email })}
-                          className="px-3.5 py-2 rounded-full bg-[#F5F5F7] text-xs font-medium cursor-pointer"
-                        >
-                          Chat
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ====================================================================
-            TAB 4: ARRIVAL CHECKLIST & STUDENT AMBASSADORS
-           ==================================================================== */}
-        {activeTab === 'arrival' && (
-          <div className="grid lg:grid-cols-12 gap-8">
-            <div className="lg:col-span-7 bg-white rounded-3xl p-6 border border-black/5 space-y-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-xl font-semibold">Adelaide Pre-Landing Checklist</h2>
-                  <p className="text-xs text-[#6E6E73] mt-0.5">
-                    Complete essential arrival tasks before O-Week begins.
-                  </p>
-                </div>
-                <div className="text-sm font-bold text-[#002B5C]">
-                  {Math.round((completedSteps.length / ARRIVAL_STEPS.length) * 100)}% Ready
-                </div>
-              </div>
-
-              <div className="w-full h-2 bg-[#F5F5F7] rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-[#002B5C] transition-all duration-300"
-                  style={{ width: `${(completedSteps.length / ARRIVAL_STEPS.length) * 100}%` }}
-                />
-              </div>
-
-              <div className="space-y-3">
-                {ARRIVAL_STEPS.map((step) => {
-                  const done = completedSteps.includes(step.id);
-                  return (
-                    <div
-                      key={step.id}
-                      onClick={() =>
-                        setCompletedSteps(
-                          done ? completedSteps.filter((i) => i !== step.id) : [...completedSteps, step.id]
-                        )
-                      }
-                      className={`p-4 rounded-2xl border transition cursor-pointer flex items-start gap-3.5 ${
-                        done ? 'bg-[#F5F5F7]/70 border-black/5' : 'bg-white border-black/10 hover:border-[#002B5C]'
-                      }`}
-                    >
-                      <div
-                        className={`w-5 h-5 rounded-full flex items-center justify-center mt-0.5 ${
-                          done ? 'bg-emerald-600 text-white' : 'border border-black/25'
-                        }`}
-                      >
-                        {done && <Check className="w-3 h-3" />}
-                      </div>
-                      <div className="flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className={`text-sm font-semibold ${done ? 'line-through text-[#6E6E73]' : ''}`}>
-                            {step.title}
-                          </span>
-                          <span className="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-[#002B5C]/10 text-[#002B5C]">
-                            {step.tag}
-                          </span>
-                        </div>
-                        <p className="text-xs text-[#6E6E73] mt-1">{step.desc}</p>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="lg:col-span-5 space-y-4">
-              <div className="bg-white rounded-3xl p-6 border border-black/5 space-y-4">
-                <h2 className="text-lg font-semibold">Verified Senior Student Ambassadors</h2>
-                <p className="text-xs text-[#6E6E73]">
-                  Current Adelaide University students trained to help incoming students with flights, suburbs, and enrolment.
-                </p>
-                <div className="space-y-3">
-                  {profiles
-                    .filter((p) => p.role === 'senior_mentor' || p.role === 'club_exec')
-                    .map((mentor) => (
-                      <div key={mentor.email} className="p-4 rounded-2xl bg-[#F5F5F7] space-y-2">
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <div className="text-sm font-semibold">{mentor.full_name}</div>
-                            <div className="text-[11px] text-[#6E6E73]">
-                              From {mentor.home_city}, {mentor.home_country} · {mentor.degree_code}
-                            </div>
-                          </div>
-                          <button
-                            onClick={() => setDmTarget({ name: mentor.full_name, email: mentor.email })}
-                            className="px-3.5 py-1.5 rounded-full bg-[#002B5C] text-white text-xs font-medium cursor-pointer"
-                          >
-                            Ask Mentor
-                          </button>
-                        </div>
-                        <p className="text-xs text-[#424245]">{mentor.bio}</p>
-                      </div>
-                    ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ====================================================================
-            TAB 5: UNIVERSITY EXECUTIVE & DATA CUSTODY PITCH VIEW
-           ==================================================================== */}
-        {activeTab === 'custody' && (
-          <div className="space-y-6">
-            <div className="bg-[#002B5C] text-white rounded-3xl p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
-              <div className="space-y-2 max-w-2xl">
-                <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider bg-white/15 px-3 py-1 rounded-full">
-                  <Database className="w-3.5 h-3.5" />
-                  B2B White-Label Infrastructure · Zero Vendor Data Retention
-                </div>
-                <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">
-                  Adelaide University — Cohort Engagement & Data Sovereignty
-                </h1>
-                <p className="text-xs sm:text-sm text-white/80 leading-relaxed">
-                  All student records, degree discussions, and direct messages reside exclusively inside the university&apos;s isolated Sydney (`ap-southeast-2`) database instance. The software vendor cannot read, export, or retain student PII.
-                </p>
-              </div>
-              <div className="bg-white/10 border border-white/15 rounded-2xl p-4 text-xs space-y-1.5 min-w-[230px]">
-                <div className="font-semibold text-emerald-300">● Tenant Boundary Active</div>
-                <div className="text-white/80">Region: AWS Sydney (ap-southeast-2)</div>
-                <div className="text-white/80">Compliance: Australian Privacy Act 1988</div>
-                <div className="text-white/80">Auth: University Email Domain Lock</div>
-              </div>
-            </div>
-
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              {[
-                { label: 'Pre-Arrival Offer-Holder Activation', val: '81.4%', sub: 'Onboarded 3+ weeks before O-Week' },
-                { label: 'Roommate & Housing Matches', val: '1,420', sub: 'Verified students placed pre-landing' },
-                { label: 'Pre-O-Week Club Sign-Ups', val: '3,890', sub: '+44% lift in society retention' },
-                { label: 'International Support Ticket Drop', val: '-34%', sub: 'Answered via peer & mentor rooms' },
-              ].map((kpi) => (
-                <div key={kpi.label} className="bg-white rounded-3xl p-6 border border-black/5">
-                  <div className="text-xs text-[#6E6E73]">{kpi.label}</div>
-                  <div className="text-3xl font-bold text-[#002B5C] mt-2">{kpi.val}</div>
-                  <div className="text-[11px] text-emerald-700 font-medium mt-1">{kpi.sub}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </main>
-
-      {/* Slide-Over Direct Message Drawer */}
-      {dmTarget && (
-        <div className="fixed inset-0 z-50 bg-black/25 backdrop-blur-xs flex justify-end">
-          <div className="w-full max-w-md bg-white h-full shadow-2xl flex flex-col justify-between">
-            <div className="p-5 border-b border-black/5 flex items-center justify-between">
-              <div>
-                <div className="text-sm font-semibold">{dmTarget.name}</div>
-                <div className="text-[11px] text-[#6E6E73]">{dmTarget.email} · Verified Uni Member</div>
-              </div>
+        </header>
+        <main id="main-content" className="main-content">
+          {portal.error && (
+            <div className="error error-banner" role="alert">
+              {portal.error}
               <button
-                onClick={() => setDmTarget(null)}
-                className="p-2 rounded-full hover:bg-[#F5F5F7] cursor-pointer"
+                className="text-button"
+                onClick={() => portal.setError("")}
               >
-                <X className="w-4 h-4" />
+                Dismiss
               </button>
             </div>
-
-            <div className="flex-1 overflow-y-auto p-5 space-y-3 bg-[#F5F5F7]">
-              {activeThread.length === 0 ? (
-                <div className="text-center text-xs text-[#6E6E73] py-10">
-                  Start a direct conversation with {dmTarget.name} before arriving in Adelaide.
-                </div>
-              ) : (
-                activeThread.map((m) => {
-                  const isMe = m.sender_email === currentUser.email;
-                  return (
-                    <div key={m.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
-                      <div
-                        className={`max-w-[80%] px-4 py-2.5 rounded-2xl text-xs leading-relaxed ${
-                          isMe ? 'bg-[#002B5C] text-white' : 'bg-white text-[#1D1D1F] border border-black/5'
-                        }`}
+          )}
+          {portal.loading && (
+            <div className="notice" role="status">
+              <LoaderCircle size={18} /> Loading your community…
+            </div>
+          )}
+          {tab === "home" && (
+            <>
+              <Heading
+                eyebrow="A NEW CHAPTER, TOGETHER"
+                title={`Hey ${user.full_name.split(" ")[0]}, you’re in the right place.`}
+              >
+                A home to find. People to meet. A whole new chapter ahead.
+              </Heading>
+              <div className="home-grid">
+                <div className="home-primary">
+                  <section className="welcome-banner">
+                    <div>
+                      <span className="tag light">
+                        {user.intake || "YOUR NEXT CHAPTER"}
+                      </span>
+                      <h2>
+                        You don’t have to
+                        <br />
+                        figure it out alone.
+                      </h2>
+                      <p>
+                        Find the people who’ll turn
+                        <br />a new city into your city.
+                      </p>
+                      <button
+                        className="button cream"
+                        onClick={() => navigate("people")}
                       >
-                        {m.content}
-                      </div>
+                        Find your people
+                      </button>
                     </div>
+                    <div className="hero-photo">
+                      <img
+                        src="https://images.unsplash.com/photo-1529156069898-49953e39b3ac?auto=format&fit=crop&w=800&q=85"
+                        alt="A group of friends enjoying time together"
+                      />
+                      <span className="photo-note">
+                        <Heart size={16} /> A little less new. A little more
+                        you.
+                      </span>
+                    </div>
+                  </section>
+                  <div className="section-title">
+                    <h2>Start with what matters to you</h2>
+                  </div>
+                  <div className="quick-links">
+                    <button onClick={() => navigate("housing")}>
+                      <span className="quick-icon peach">
+                        <House />
+                      </span>
+                      <strong>Find a place</strong>
+                      <span>Rooms & housemates</span>
+                      <ChevronRight size={17} />
+                    </button>
+                    <button onClick={() => navigate("clubs")}>
+                      <span className="quick-icon lilac">
+                        <Compass />
+                      </span>
+                      <strong>Find your thing</strong>
+                      <span>Clubs & new experiences</span>
+                      <ChevronRight size={17} />
+                    </button>
+                    <button onClick={() => navigate("arrival")}>
+                      <span className="quick-icon sage">
+                        <CheckCircle2 />
+                      </span>
+                      <strong>Feel prepared</strong>
+                      <span>Your arrival checklist</span>
+                      <ChevronRight size={17} />
+                    </button>
+                  </div>
+                  <div className="section-title">
+                    <div>
+                      <h2>A place to call home</h2>
+                      <p>Explore rooms around your university.</p>
+                    </div>
+                    <button
+                      className="text-button"
+                      onClick={() => navigate("housing")}
+                    >
+                      Explore housing
+                    </button>
+                  </div>
+                  <div className="grid two">
+                    {data.housing.slice(0, 2).map((room) => (
+                      <RoomCard key={room.id} room={room} compact />
+                    ))}
+                  </div>
+                  {!data.housing.length && (
+                    <Empty title="Room to grow">
+                      Housing listings will appear here when your community adds
+                      them.
+                    </Empty>
+                  )}
+                  <div className="section-title">
+                    <div>
+                      <h2>The conversation starts here</h2>
+                      <p>
+                        Small questions. Shared experiences. Familiar faces.
+                      </p>
+                    </div>
+                    <button
+                      className="text-button"
+                      onClick={() => navigate("people")}
+                    >
+                      Join in
+                    </button>
+                  </div>
+                  <div className="post-list">
+                    {data.posts.slice(0, 2).map((post, i) => (
+                      <button
+                        className="post-preview"
+                        key={post.id}
+                        onClick={() => {
+                          setDraft("");
+                          setDialog({ type: "post", post });
+                        }}
+                      >
+                        <Avatar name={post.author_name} index={i} />
+                        <div>
+                          <span>
+                            {post.author_name}{" "}
+                            <small>· {post.author_badge}</small>
+                          </span>
+                          <h3>{post.title}</h3>
+                          <p>{post.body}</p>
+                          <small>
+                            <MessageCircle size={14} />
+                            {post.replies?.length || 0} replies · Join the
+                            conversation
+                          </small>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <aside className="home-secondary">
+                  <section className="checklist-card">
+                    <div className="row">
+                      <span className="eyebrow">ONE STEP AT A TIME</span>
+                      <span
+                        className="progress-ring"
+                        style={{ "--progress": `${percent}%` }}
+                      >
+                        {percent}%
+                      </span>
+                    </div>
+                    <h2>A softer landing.</h2>
+                    <p>
+                      Your next chapter, broken
+                      <br />
+                      into little next steps.
+                    </p>
+                    <div className="mini-tasks">
+                      {nextSteps.map((step) => (
+                        <label key={step.id}>
+                          <input
+                            type="checkbox"
+                            checked={false}
+                            onChange={() => toggleStep(step.id)}
+                          />
+                          <span>{step.title}</span>
+                        </label>
+                      ))}
+                    </div>
+                    {!nextSteps.length && (
+                      <p className="notice">
+                        You’ve checked off every step. You’re making this place
+                        your own.
+                      </p>
+                    )}
+                    <button
+                      className="button outline full"
+                      onClick={() => navigate("arrival")}
+                    >
+                      My arrival checklist
+                    </button>
+                    <span className="fine">Progress saved on this device</span>
+                  </section>
+                  <section className="meet-card">
+                    <div className="section-title">
+                      <h2>A few friendly faces</h2>
+                    </div>
+                    <p>You’ve already got something in common.</p>
+                    {data.profiles
+                      .filter((p) => p.email !== user.email)
+                      .slice(0, 3)
+                      .map((p, i) => (
+                        <button
+                          className="person-row"
+                          key={p.email}
+                          onClick={() => openChat(p.full_name, p.email)}
+                        >
+                          <Avatar name={p.full_name} index={i} small />
+                          <span>
+                            <strong>{p.full_name}</strong>
+                            <small>
+                              {p.degree_code} · {p.home_country}
+                            </small>
+                          </span>
+                          <MessageCircle size={17} />
+                        </button>
+                      ))}
+                    <button
+                      className="text-button"
+                      onClick={() => navigate("people")}
+                    >
+                      Meet more people
+                    </button>
+                  </section>
+                  <section className="event-teaser">
+                    <span className="quick-icon peach">
+                      <CalendarDays />
+                    </span>
+                    <span className="eyebrow">MAKE YOUR FIRST MEMORY</span>
+                    <h3>
+                      {data.clubs[1]?.next_event_title ||
+                        "Find your next experience"}
+                    </h3>
+                    <p>
+                      {data.clubs[1]?.next_event_date ||
+                        "Explore your community’s clubs and events."}
+                    </p>
+                    <button
+                      className="text-button"
+                      onClick={() => navigate("clubs")}
+                    >
+                      Explore events
+                    </button>
+                  </section>
+                </aside>
+              </div>
+            </>
+          )}
+          {tab === "housing" && (
+            <>
+              <Heading
+                eyebrow="MAKE ROOM FOR YOUR NEXT CHAPTER"
+                title="Somewhere to call home."
+              >
+                Find a room that fits your budget, or people to share one with.
+              </Heading>
+              <div className="tab-row">
+                {[
+                  ["rooms", "Find a room"],
+                  ["roommates", "Find a housemate"],
+                  ["saved", `Saved rooms (${saved.length})`],
+                ].map(([id, name]) => (
+                  <button
+                    className={housingMode === id ? "selected" : ""}
+                    key={id}
+                    onClick={() => setHousingMode(id)}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+              {housingMode !== "roommates" ? (
+                <>
+                  <div className="filters">
+                    <label className="search-field">
+                      <Search size={18} />
+                      <input
+                        aria-label="Search rooms"
+                        placeholder="Search rooms or suburbs"
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                      />
+                    </label>
+                    <label className="select-field">
+                      <MapPin size={17} />
+                      <select
+                        aria-label="Suburb"
+                        value={suburb}
+                        onChange={(e) => setSuburb(e.target.value)}
+                      >
+                        <option value="All">All suburbs</option>
+                        {[...new Set(data.housing.map((h) => h.suburb))].map(
+                          (s) => (
+                            <option key={s}>{s}</option>
+                          ),
+                        )}
+                      </select>
+                    </label>
+                    <label className="budget">
+                      <span>
+                        Up to <strong>${maxRent}/week</strong>
+                      </span>
+                      <input
+                        aria-label="Maximum weekly rent"
+                        type="range"
+                        min="150"
+                        max="1000"
+                        step="10"
+                        value={maxRent}
+                        onChange={(e) => setMaxRent(Number(e.target.value))}
+                      />
+                    </label>
+                  </div>
+                  <div className="results-line">
+                    <span>
+                      {rooms.length} {rooms.length === 1 ? "room" : "rooms"} to
+                      explore
+                    </span>
+                    <span>Rent in AUD · check additional costs</span>
+                  </div>
+                  <div className="grid three">
+                    {rooms.map((room) => (
+                      <RoomCard key={room.id} room={room} />
+                    ))}
+                  </div>
+                  {!rooms.length && (
+                    <Empty
+                      title={
+                        housingMode === "saved"
+                          ? "Your shortlist starts here"
+                          : "No rooms match just yet"
+                      }
+                    >
+                      {housingMode === "saved"
+                        ? "Save a room with the bookmark button, then find it here."
+                        : "Try a different suburb, a higher budget, or a shorter search."}
+                    </Empty>
+                  )}
+                  <div className="guidance-strip">
+                    <ShieldCheck />
+                    <div>
+                      <strong>A little care goes a long way.</strong>
+                      <p>
+                        Check the listing, the person offering it, and the total
+                        cost before making a payment.
+                      </p>
+                    </div>
+                    <a
+                      href="https://www.studyaustralia.gov.au/en/life-in-australia/accommodation"
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Housing guide <ExternalLink size={15} />
+                    </a>
+                  </div>
+                </>
+              ) : (
+                <div className="grid three">
+                  {data.roommates.map((r) => (
+                    <article className="person-card" key={r.id}>
+                      <Avatar name={r.student_name} index={2} />
+                      <h3>{r.student_name}</h3>
+                      <p>
+                        {r.degree_name} · {r.home_origin}
+                      </p>
+                      <strong>
+                        ${r.budget_min}–${r.budget_max}/week
+                      </strong>
+                      <p>{r.bio}</p>
+                      <div className="tags">
+                        {(r.lifestyle_tags || []).map((t) => (
+                          <span className="tag" key={t}>
+                            {t}
+                          </span>
+                        ))}
+                      </div>
+                      <p className="fine">
+                        Moving in {r.move_in_month} ·{" "}
+                        {(r.preferred_suburbs || []).join(", ")}
+                      </p>
+                      <button
+                        className="button primary full"
+                        onClick={() =>
+                          openChat(r.student_name, r.student_email)
+                        }
+                      >
+                        Talk about sharing a home
+                      </button>
+                    </article>
+                  ))}
+                  {!data.roommates.length && (
+                    <Empty title="Meet your future housemate">
+                      Housemate profiles will appear here when available.
+                    </Empty>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+          {tab === "people" && (
+            <>
+              <Heading
+                eyebrow="FAMILIAR FACES START HERE"
+                title="Find your kind of people."
+                action={
+                  <button
+                    className="button primary"
+                    onClick={() => setDialog({ type: "new-post" })}
+                  >
+                    <Plus size={18} />
+                    Start a conversation
+                  </button>
+                }
+              >
+                Same course, shared interests, or just a friendly hello.
+              </Heading>
+              <div className="filters">
+                <label className="search-field">
+                  <Search size={18} />
+                  <input
+                    aria-label="Search people"
+                    placeholder="Search names, countries, or courses"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                </label>
+                <div className="filter-pills">
+                  {["Everyone", "My course", "Student mentors"].map((f) => (
+                    <button
+                      key={f}
+                      className={peopleFilter === f ? "selected" : ""}
+                      onClick={() => setPeopleFilter(f)}
+                    >
+                      {f}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="grid three">
+                {people.map((p, i) => (
+                  <PersonCard key={p.email} person={p} index={i} />
+                ))}
+              </div>
+              {!people.length && (
+                <Empty title="No matches yet">
+                  Try another name or explore everyone in your community.
+                </Empty>
+              )}
+              <div className="section-title">
+                <div>
+                  <h2>Your course conversations</h2>
+                  <p>A place to ask the little things, and the big ones.</p>
+                </div>
+              </div>
+              <div className="post-list">
+                {data.posts
+                  .filter(
+                    (p) =>
+                      p.degree_code === user.degree_code &&
+                      match(p.title, p.body, p.author_name),
+                  )
+                  .map((p, i) => (
+                    <button
+                      className="post-preview"
+                      key={p.id}
+                      onClick={() => {
+                        setDraft("");
+                        setDialog({ type: "post", post: p });
+                      }}
+                    >
+                      <Avatar name={p.author_name} index={i} />
+                      <div>
+                        <span>
+                          {p.author_name} <small>· {p.author_badge}</small>
+                        </span>
+                        <h3>{p.title}</h3>
+                        <p>{p.body}</p>
+                        <small>
+                          <MessageCircle size={14} />
+                          {p.replies?.length || 0} replies
+                        </small>
+                      </div>
+                    </button>
+                  ))}
+              </div>
+            </>
+          )}
+          {tab === "clubs" && (
+            <>
+              <Heading
+                eyebrow="MORE THAN YOUR TIMETABLE"
+                title="Find something that feels like you."
+              >
+                Try a new thing. Find an old favourite. Come as you are.
+              </Heading>
+              {user.role === "club_exec" && user.managed_club_slug && (
+                <div className="organiser-banner">
+                  <div>
+                    <strong>Your club, your community.</strong>
+                    <p>
+                      Keep your next event up to date for incoming students.
+                    </p>
+                  </div>
+                  <button
+                    className="button cream"
+                    onClick={() => {
+                      const c = data.clubs.find(
+                        (c) => c.slug === user.managed_club_slug,
+                      );
+                      setEventTitle(c?.next_event_title || "");
+                      setEventDate(c?.next_event_date || "");
+                      setDialog({ type: "event" });
+                    }}
+                  >
+                    Manage my club event
+                  </button>
+                </div>
+              )}
+              <div className="filters">
+                <label className="search-field">
+                  <Search size={18} />
+                  <input
+                    aria-label="Search clubs"
+                    placeholder="Find a club or interest"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                </label>
+                <div className="filter-pills">
+                  {[
+                    "All",
+                    ...new Set(
+                      data.clubs.map((c) => c.category).filter(Boolean),
+                    ),
+                  ].map((c) => (
+                    <button
+                      key={c}
+                      className={category === c ? "selected" : ""}
+                      onClick={() => setCategory(c)}
+                    >
+                      {c}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="grid three">
+                {clubs.map((c, i) => {
+                  const Icon = [Mountain, Globe2, Code2][i % 3];
+                  return (
+                    <article className="club-card" key={c.slug}>
+                      <div
+                        className={`club-cover ${c.colour || ["sage", "peach", "lilac"][i % 3]}`}
+                      >
+                        <Icon size={66} strokeWidth={1.2} />
+                        <span className="tag">{c.category}</span>
+                        <span className="club-doodle" />
+                      </div>
+                      <div className="club-body">
+                        <span className="fine">
+                          {c.member_count || 0} members
+                        </span>
+                        <h2>{c.name}</h2>
+                        <p>{c.description || c.tagline}</p>
+                        <div className="club-event">
+                          <CalendarDays size={20} />
+                          <div>
+                            <strong>
+                              {c.next_event_title ||
+                                "Next event to be announced"}
+                            </strong>
+                            <span>
+                              {c.next_event_date || "Check back soon"}
+                            </span>
+                          </div>
+                        </div>
+                        <button
+                          className={`button ${data.joinedClubs.includes(c.slug) ? "outline" : "primary"} full`}
+                          disabled={busy}
+                          onClick={() => joinClub(c)}
+                        >
+                          {data.joinedClubs.includes(c.slug) ? (
+                            <>
+                              <Check size={17} />
+                              Joined · leave club
+                            </>
+                          ) : (
+                            "Join this community"
+                          )}
+                        </button>
+                        <button
+                          className="text-button full"
+                          onClick={() =>
+                            openChat(
+                              `${c.name} organiser`,
+                              c.exec_contact_email,
+                            )
+                          }
+                        >
+                          Ask the organiser
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+              {!clubs.length && (
+                <Empty title="Your interests belong here">
+                  Try a different search or category.
+                </Empty>
+              )}
+            </>
+          )}
+          {tab === "arrival" && (
+            <>
+              <Heading
+                eyebrow="LITTLE STEPS. A BIG NEW BEGINNING."
+                title="Let’s get you settled."
+              >
+                A practical plan for the journey ahead, at your own pace.
+              </Heading>
+              <div className="arrival-summary">
+                <div>
+                  <h2>
+                    {percent === 100
+                      ? "Look how far you’ve come."
+                      : "You’re making progress."}
+                  </h2>
+                  <p>
+                    {steps.filter((s) => completed.includes(s.id)).length} of{" "}
+                    {steps.length} steps complete · saved on this device
+                  </p>
+                </div>
+                <span
+                  className="progress-ring large"
+                  style={{ "--progress": `${percent}%` }}
+                >
+                  {percent}%
+                </span>
+              </div>
+              {["Before you leave", "Your first week"].map((phase) => (
+                <section className="arrival-section" key={phase}>
+                  <h2>{phase}</h2>
+                  {steps
+                    .filter((s) => s.phase === phase)
+                    .map((s) => (
+                      <article
+                        className={`arrival-task ${completed.includes(s.id) ? "done" : ""}`}
+                        key={s.id}
+                      >
+                        <input
+                          type="checkbox"
+                          aria-label={`Mark ${s.title} complete`}
+                          checked={completed.includes(s.id)}
+                          onChange={() => toggleStep(s.id)}
+                        />
+                        <div>
+                          <h3>{s.title}</h3>
+                          <p>{s.description}</p>
+                        </div>
+                        {s.tab ? (
+                          <button
+                            className="button outline"
+                            onClick={() => navigate(s.tab)}
+                          >
+                            Explore
+                          </button>
+                        ) : (
+                          <a
+                            className="button outline"
+                            href={s.url}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            View guidance <ExternalLink size={15} />
+                          </a>
+                        )}
+                      </article>
+                    ))}
+                </section>
+              ))}
+            </>
+          )}
+          {tab === "help" && (
+            <>
+              <Heading
+                eyebrow="IT’S ALWAYS OKAY TO ASK"
+                title="A little guidance goes a long way."
+              >
+                Find a useful starting point, or ask someone who’s been there.
+              </Heading>
+              <div className="grid two">
+                {[
+                  {
+                    icon: House,
+                    title: "Finding a home",
+                    text: "Compare accommodation options, costs, and the questions to ask before moving in.",
+                    url: "https://www.studyaustralia.gov.au/en/life-in-australia/accommodation",
+                    source: "Study Australia",
+                  },
+                  {
+                    icon: Compass,
+                    title: "Preparing for your move",
+                    text: "Practical information to help you prepare for arrival and everyday life in Australia.",
+                    url: "https://www.studyaustralia.gov.au/en/plan-your-move",
+                    source: "Study Australia",
+                  },
+                  {
+                    icon: BookOpen,
+                    title: "Your university information",
+                    text: "Check official information about your course, enrolment, and university support.",
+                    url: "https://adelaideuni.edu.au/",
+                    source: "Adelaide University",
+                  },
+                  {
+                    icon: ShieldCheck,
+                    title: "Spotting scams",
+                    text: "Learn what to look out for when an unexpected message or offer comes your way.",
+                    url: "https://www.scamwatch.gov.au/",
+                    source: "Scamwatch",
+                  },
+                ].map((g) => (
+                  <article className="guide-card" key={g.title}>
+                    <span className="quick-icon sage">
+                      <g.icon />
+                    </span>
+                    <span className="fine">External guidance · {g.source}</span>
+                    <h2>{g.title}</h2>
+                    <p>{g.text}</p>
+                    <a
+                      className="text-button"
+                      href={g.url}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Read the guide <ExternalLink size={16} />
+                    </a>
+                  </article>
+                ))}
+              </div>
+              <div className="guidance-strip">
+                <Users />
+                <div>
+                  <strong>Prefer a human conversation?</strong>
+                  <p>
+                    Student mentors can share their experiences and help you
+                    find your next step.
+                  </p>
+                </div>
+                <button
+                  className="button primary"
+                  onClick={() => {
+                    navigate("people");
+                    setPeopleFilter("Student mentors");
+                  }}
+                >
+                  Meet a mentor
+                </button>
+              </div>
+            </>
+          )}
+          <footer className="app-footer">
+            <span>
+              <Leaf size={15} /> A little closer to home.
+            </span>
+            <span>
+              {demo
+                ? "Independent prototype · fictional sample content"
+                : "Your university community"}{" "}
+              · settle
+            </span>
+          </footer>
+        </main>
+      </div>
+      {toast && (
+        <div className="toast" role="status">
+          <CheckCircle2 size={18} />
+          {toast}
+        </div>
+      )}
+      {dialog && (
+        <Modal
+          title={
+            dialog.type === "room"
+              ? "A closer look"
+              : dialog.type === "chat"
+                ? dialog.name
+                : dialog.type === "inbox"
+                  ? "Your conversations"
+                  : dialog.type === "new-post"
+                    ? "Start a conversation"
+                    : dialog.type === "event"
+                      ? "Your next club event"
+                      : "In the conversation"
+          }
+          close={() => setDialog(null)}
+          wide={dialog.type === "room"}
+        >
+          {portal.error && (
+            <p className="error" role="alert">
+              {portal.error}
+            </p>
+          )}
+          {dialog.type === "room" && (
+            <div className="room-detail">
+              {demo && dialog.room.image && (
+                <img
+                  src={dialog.room.image}
+                  alt="Illustrative sample room interior"
+                />
+              )}
+              <span className="tag">
+                {demo
+                  ? "Fictional sample listing"
+                  : dialog.room.verification_type ||
+                    "Verification not supplied"}
+              </span>
+              <h2>{dialog.room.title}</h2>
+              <p>
+                <MapPin size={16} />
+                {dialog.room.suburb} · {dialog.room.room_type}
+              </p>
+              <h3>${dialog.room.weekly_rent} per week</h3>
+              <p>
+                {dialog.room.bills_included
+                  ? "Bills included in the listed rent."
+                  : "Bills are additional. Ask the lister about total costs."}
+              </p>
+              <p>{dialog.room.notes}</p>
+              <p>Available: {dialog.room.available_from || "Ask the lister"}</p>
+              <p className="fine">
+                Confirm the deposit, lease terms, and commute to your specific
+                campus with the lister.
+              </p>
+              <button
+                className="button primary"
+                onClick={() =>
+                  openChat(
+                    dialog.room.lister_name || "Room lister",
+                    dialog.room.lister_email,
+                  )
+                }
+              >
+                Message the lister
+              </button>
+            </div>
+          )}
+          {dialog.type === "chat" && (
+            <>
+              <p className="fine">
+                {demo
+                  ? "Demo conversation · messages are saved here only; nobody receives them."
+                  : "A private conversation with this member."}
+              </p>
+              <div className="message-list">
+                {!conversation.length && (
+                  <Empty title="Every friendship starts with hello">
+                    Introduce yourself or ask a question to get the conversation
+                    going.
+                  </Empty>
+                )}
+                {conversation.map((m) => (
+                  <div
+                    className={`message ${m.sender_email === user.email ? "mine" : ""}`}
+                    key={m.id}
+                  >
+                    <small>
+                      {m.sender_email === user.email ? "You" : m.sender_name}
+                    </small>
+                    <p>{m.content}</p>
+                  </div>
+                ))}
+              </div>
+              <form className="message-form" onSubmit={sendMessage}>
+                <label className="sr-only" htmlFor="message">
+                  Your message
+                </label>
+                <input
+                  id="message"
+                  placeholder="Say hello…"
+                  value={draft}
+                  maxLength={4000}
+                  onChange={(e) => setDraft(e.target.value)}
+                  required
+                />
+                <button
+                  className="button primary"
+                  disabled={busy || !draft.trim()}
+                  aria-label="Send message"
+                >
+                  <Send size={19} />
+                </button>
+              </form>
+            </>
+          )}
+          {dialog.type === "inbox" && (
+            <div className="inbox-list">
+              {!data.messages.length ? (
+                <Empty title="A new connection is a hello away">
+                  Visit Your people to start your first conversation.
+                </Empty>
+              ) : (
+                [
+                  ...new Map(
+                    [...data.messages]
+                      .reverse()
+                      .map((m) => [
+                        m.sender_email === user.email
+                          ? m.recipient_email
+                          : m.sender_email,
+                        m,
+                      ]),
+                  ).values(),
+                ].map((m) => {
+                  const name =
+                    m.sender_email === user.email
+                      ? m.recipient_name
+                      : m.sender_name;
+                  const email =
+                    m.sender_email === user.email
+                      ? m.recipient_email
+                      : m.sender_email;
+                  return (
+                    <button
+                      className="person-row"
+                      key={email}
+                      onClick={() => openChat(name, email)}
+                    >
+                      <Avatar name={name} small />
+                      <span>
+                        <strong>{name}</strong>
+                        <small>{m.content}</small>
+                      </span>
+                      <MessageCircle size={18} />
+                    </button>
                   );
                 })
               )}
             </div>
-
-            <form onSubmit={handleSendMessage} className="p-4 bg-white border-t border-black/5 flex gap-2">
+          )}
+          {dialog.type === "new-post" && (
+            <form className="stack-form" onSubmit={createPost}>
+              <p>Share with your {user.degree_code} course community.</p>
+              <label htmlFor="post-title">What’s on your mind?</label>
               <input
-                type="text"
-                value={dmInput}
-                onChange={(e) => setDmInput(e.target.value)}
-                placeholder={`Message ${dmTarget.name}...`}
-                className="flex-1 px-4 py-2.5 rounded-full bg-[#F5F5F7] text-xs outline-none"
+                id="post-title"
+                required
+                maxLength={150}
+                value={postTitle}
+                onChange={(e) => setPostTitle(e.target.value)}
+                placeholder="Give your conversation a title"
               />
-              <button
-                type="submit"
-                className="p-2.5 rounded-full bg-[#002B5C] text-white hover:bg-[#001F42] cursor-pointer"
-              >
-                <Send className="w-4 h-4" />
+              <label htmlFor="post-body">Tell us a little more</label>
+              <textarea
+                id="post-body"
+                required
+                maxLength={5000}
+                rows={5}
+                value={postBody}
+                onChange={(e) => setPostBody(e.target.value)}
+                placeholder="Ask a question or share an experience…"
+              />
+              <button className="button primary" disabled={busy}>
+                Post conversation
               </button>
             </form>
-          </div>
-        </div>
+          )}
+          {dialog.type === "post" && thread && (
+            <>
+              <span className="fine">
+                {thread.author_name} · {thread.author_badge}
+              </span>
+              <h2 className="thread-title">{thread.title}</h2>
+              <p className="thread-body">{thread.body}</p>
+              <div className="replies">
+                {(thread.replies || []).map((r, i) => (
+                  <article key={i}>
+                    <Avatar name={r.author} index={i} small />
+                    <div>
+                      <strong>{r.author}</strong>
+                      <p>{r.text}</p>
+                    </div>
+                  </article>
+                ))}
+              </div>
+              <form className="message-form" onSubmit={reply}>
+                <input
+                  aria-label="Your reply"
+                  required
+                  value={draft}
+                  maxLength={4000}
+                  onChange={(e) => setDraft(e.target.value)}
+                  placeholder="Add to the conversation…"
+                />
+                <button
+                  className="button primary"
+                  disabled={busy || !draft.trim()}
+                >
+                  Reply
+                </button>
+              </form>
+            </>
+          )}
+          {dialog.type === "event" && (
+            <form className="stack-form" onSubmit={updateEvent}>
+              <label htmlFor="event-title">Event title</label>
+              <input
+                id="event-title"
+                required
+                maxLength={150}
+                value={eventTitle}
+                onChange={(e) => setEventTitle(e.target.value)}
+              />
+              <label htmlFor="event-date">Date, time, and location</label>
+              <input
+                id="event-date"
+                required
+                maxLength={200}
+                value={eventDate}
+                onChange={(e) => setEventDate(e.target.value)}
+                placeholder="20 February 2027 · 4 PM · Online"
+              />
+              <button className="button primary" disabled={busy}>
+                Save event
+              </button>
+            </form>
+          )}
+        </Modal>
       )}
     </div>
   );
